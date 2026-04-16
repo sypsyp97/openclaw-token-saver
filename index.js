@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { countTokens } from "gpt-tokenizer";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 
@@ -15,6 +16,12 @@ const DEFAULTS = {
   maxInlineChars: 12000,
   previewHeadChars: 1600,
   previewTailChars: 600,
+  readOnlyExecRewrite: false,
+  execRewriteBackend: "rtk-then-head",
+  execRewriteScope: "readOnly",
+  execRewriteRtkBinary: "rtk",
+  execRewriteRtkTimeoutMs: 2000,
+  readOnlyExecMaxLines: 200,
   enablePromptRecall: true,
   recallLimit: 3,
   recallMinScore: 4,
@@ -23,6 +30,8 @@ const DEFAULTS = {
   maxRecallChars: 5000
 };
 
+const READ_ONLY_EXEC_PATTERN = /^\s*(cat|head|tail|sed|awk|cut|sort|uniq|wc|rg|find|ls|pwd|stat|file|git\s+(status|diff|show|log|grep)|which|whereis)\b/i;
+const SHELL_META_PATTERN = /[\n;&><`$]/;
 const ISSUE_LINE_PATTERN = /(error|errors|exception|traceback|failed|failure|fatal|warn|warning|denied|forbidden|timeout|timed out|enoent|eacces|sig[a-z]+|stack trace|not found|503|502|500|429|403|401|错误|失败|异常|超时|拒绝|未找到)/i;
 const RECALL_REQUEST_PATTERN = /(报错|错误|日志|输出|结果|细节|展开|原文|全文|traceback|stack(?: trace)?|stderr|stdout|error|warning|log|logs|output|result|artifact|文件|文档|内容|那段|那一段|那一行|line|lines|paragraph|段落)/i;
 const EXEC_RECALL_REQUEST_PATTERN = /(报错|错误|日志|输出|traceback|stack(?: trace)?|stderr|stdout|error|warning|log|logs|command|命令|exec|shell|终端)/i;
@@ -40,6 +49,7 @@ const STATIC_SYSTEM_CONTEXT = [
 ].join(" ");
 const OBSERVED_CALLS_BY_ID = new Map();
 const OBSERVED_CALL_QUEUES = new Map();
+const RTK_AVAILABILITY_CACHE = new Map();
 
 function asPositiveInt(value, fallback) {
   return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : fallback;
@@ -94,6 +104,12 @@ function resolvePluginConfigSnapshot(api) {
 
 function buildConfig(pluginConfig) {
   const cfg = isPlainObject(pluginConfig) ? pluginConfig : {};
+  const compatReadOnlyExecRewrite = asBoolean(cfg.readOnlyExecRewrite, DEFAULTS.readOnlyExecRewrite);
+  const execRewriteBackend = asOneOf(
+    cfg.execRewriteBackend,
+    ["off", "head", "rtk", "rtk-then-head"],
+    compatReadOnlyExecRewrite ? "head" : DEFAULTS.execRewriteBackend
+  );
   return {
     enabled: asBoolean(cfg.enabled, DEFAULTS.enabled),
     autoLimitReadByDefault: asBoolean(cfg.autoLimitReadByDefault, DEFAULTS.autoLimitReadByDefault),
@@ -104,6 +120,12 @@ function buildConfig(pluginConfig) {
     maxInlineChars: asPositiveInt(cfg.maxInlineChars, DEFAULTS.maxInlineChars),
     previewHeadChars: asNonNegativeInt(cfg.previewHeadChars, DEFAULTS.previewHeadChars),
     previewTailChars: asNonNegativeInt(cfg.previewTailChars, DEFAULTS.previewTailChars),
+    readOnlyExecRewrite: compatReadOnlyExecRewrite,
+    execRewriteBackend,
+    execRewriteScope: asOneOf(cfg.execRewriteScope, ["readOnly", "all"], DEFAULTS.execRewriteScope),
+    execRewriteRtkBinary: asNonEmptyString(cfg.execRewriteRtkBinary, DEFAULTS.execRewriteRtkBinary),
+    execRewriteRtkTimeoutMs: asPositiveInt(cfg.execRewriteRtkTimeoutMs, DEFAULTS.execRewriteRtkTimeoutMs),
+    readOnlyExecMaxLines: asPositiveInt(cfg.readOnlyExecMaxLines, DEFAULTS.readOnlyExecMaxLines),
     enablePromptRecall: asBoolean(cfg.enablePromptRecall, DEFAULTS.enablePromptRecall),
     recallLimit: asPositiveInt(cfg.recallLimit, DEFAULTS.recallLimit),
     recallMinScore: asPositiveInt(cfg.recallMinScore, DEFAULTS.recallMinScore),
@@ -273,6 +295,87 @@ function withWebFetchDefaults(params, cfg) {
       appliedWebFetchChars: cfg.defaultWebFetchChars
     }
   };
+}
+
+function isReadOnlyExecCommand(command) {
+  return READ_ONLY_EXEC_PATTERN.test(command) && !SHELL_META_PATTERN.test(command);
+}
+
+function buildHeadFallbackExecParams(params, cfg) {
+  if (!isPlainObject(params)) return undefined;
+  const command = typeof params.command === "string" ? params.command.trim() : "";
+  if (!command || !isReadOnlyExecCommand(command)) return undefined;
+
+  return {
+    ...params,
+    command: `set -o pipefail; (${command}) 2>&1 | head -n ${cfg.readOnlyExecMaxLines} | head -c ${cfg.maxInlineChars}`
+  };
+}
+
+function checkRtkAvailable(binary) {
+  if (RTK_AVAILABILITY_CACHE.has(binary)) return RTK_AVAILABILITY_CACHE.get(binary);
+  let available = false;
+  try {
+    const result = spawnSync(binary, ["--version"], { encoding: "utf8", timeout: 2000 });
+    available = result.status === 0;
+  } catch {
+    available = false;
+  }
+  RTK_AVAILABILITY_CACHE.set(binary, available);
+  return available;
+}
+
+function tryRtkRewriteCommand(command, cfg) {
+  if (!command || !checkRtkAvailable(cfg.execRewriteRtkBinary)) return null;
+  try {
+    const result = spawnSync(cfg.execRewriteRtkBinary, ["rewrite", command], {
+      encoding: "utf8",
+      timeout: cfg.execRewriteRtkTimeoutMs
+    });
+    if (result.status !== 0) return null;
+    const rewritten = typeof result.stdout === "string" ? result.stdout.trim() : "";
+    return rewritten && rewritten !== command ? rewritten : null;
+  } catch {
+    return null;
+  }
+}
+
+function maybeRewriteExecParams(params, cfg) {
+  if (!isPlainObject(params)) return undefined;
+  const command = typeof params.command === "string" ? params.command.trim() : "";
+  if (!command) return undefined;
+
+  const backend = cfg.execRewriteBackend;
+  if (backend === "off") return undefined;
+
+  const readOnly = isReadOnlyExecCommand(command);
+  if (cfg.execRewriteScope === "readOnly" && !readOnly) return undefined;
+
+  const hints = {};
+
+  if (backend === "rtk" || backend === "rtk-then-head") {
+    const rewritten = tryRtkRewriteCommand(command, cfg);
+    if (rewritten) {
+      hints.execRewriteBackend = "rtk";
+      hints.originalCommand = command;
+      hints.rewrittenCommand = rewritten;
+      return { params: { ...params, command: rewritten }, hints };
+    }
+    hints.execRewriteAttempted = true;
+    hints.execRewriteBackend = "rtk";
+  }
+
+  if ((backend === "head" || backend === "rtk-then-head") && readOnly) {
+    const fallbackParams = buildHeadFallbackExecParams(params, cfg);
+    if (fallbackParams && fallbackParams.command !== command) {
+      hints.execRewriteBackend = backend === "head" ? "head" : "rtk-then-head";
+      hints.originalCommand = command;
+      hints.rewrittenCommand = fallbackParams.command;
+      return { params: fallbackParams, hints };
+    }
+  }
+
+  return undefined;
 }
 
 function normalizeToolResultMessage(message) {
@@ -826,6 +929,12 @@ export default definePluginEntry({
         observedHints = { ...observedHints, ...webDefaults.hints };
       }
 
+      const execRewrite = event.toolName === "exec" ? maybeRewriteExecParams(nextParams, cfg) : undefined;
+      if (execRewrite) {
+        nextParams = execRewrite.params;
+        observedHints = { ...observedHints, ...execRewrite.hints };
+      }
+
       rememberObservedCall(event, ctx, nextParams, observedHints);
       return nextParams === event.params ? undefined : { params: nextParams };
     });
@@ -855,5 +964,10 @@ export default definePluginEntry({
 export const __tokenSaverTest = {
   buildConfig,
   resolvePluginConfigSnapshot,
+  isReadOnlyExecCommand,
+  buildHeadFallbackExecParams,
+  checkRtkAvailable,
+  tryRtkRewriteCommand,
+  maybeRewriteExecParams,
   slimToolResultMessage
 };

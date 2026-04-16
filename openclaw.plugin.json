@@ -1,7 +1,7 @@
 {
   "id": "token-saver",
   "name": "Token Saver",
-  "description": "Reduce transcript bloat from noisy tool calls by spilling oversized outputs into local artifacts and recalling only the relevant summaries later.",
+  "description": "Reduce transcript bloat with RTK-backed exec rewriting, oversized-result artifact spill, and prompt-time recall.",
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -43,6 +43,35 @@
         "type": "integer",
         "minimum": 0,
         "description": "Characters preserved from the end of an oversized result preview."
+      },
+      "readOnlyExecRewrite": {
+        "type": "boolean",
+        "description": "Compatibility switch for conservative read-only exec rewriting."
+      },
+      "execRewriteBackend": {
+        "type": "string",
+        "enum": ["off", "head", "rtk", "rtk-then-head"],
+        "description": "How exec commands are rewritten before execution."
+      },
+      "execRewriteScope": {
+        "type": "string",
+        "enum": ["readOnly", "all"],
+        "description": "Whether rewrite attempts apply only to obviously read-only exec commands or to all exec commands."
+      },
+      "execRewriteRtkBinary": {
+        "type": "string",
+        "minLength": 1,
+        "description": "RTK binary name or path used for RTK-backed exec rewriting."
+      },
+      "execRewriteRtkTimeoutMs": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Maximum time allowed for `rtk rewrite` before token-saver falls back or skips rewriting."
+      },
+      "readOnlyExecMaxLines": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Maximum number of lines preserved when the conservative head fallback is used."
       },
       "enablePromptRecall": {
         "type": "boolean",

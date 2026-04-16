@@ -37,7 +37,7 @@ openclaw plugins marketplace list "$ROOT" >/tmp/token-saver-marketplace.txt
 cat /tmp/token-saver-marketplace.txt | grep -q 'token-saver'
 
 printf '[4/5] local install smoke test\n'
-openclaw plugins install "$ROOT" --force >/tmp/token-saver-install.txt
+openclaw plugins install --dangerously-force-unsafe-install "$ROOT" --force >/tmp/token-saver-install.txt
 cat /tmp/token-saver-install.txt | tail -n 20
 
 printf '[5/5] inspect + doctor smoke test\n'
