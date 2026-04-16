@@ -1,0 +1,12 @@
+{
+  "name": "sypsyp97 OpenClaw plugins",
+  "version": "0.1.0",
+  "plugins": [
+    {
+      "name": "token-saver",
+      "version": "0.1.0",
+      "description": "Spill oversized exec/read/web_fetch results into artifacts and recall only the relevant summaries later.",
+      "source": "."
+    }
+  ]
+}

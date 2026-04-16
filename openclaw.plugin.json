@@ -1,0 +1,78 @@
+{
+  "id": "token-saver",
+  "name": "Token Saver",
+  "description": "Reduce transcript bloat from noisy tool calls by spilling oversized outputs into local artifacts and recalling only the relevant summaries later.",
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "enabled": {
+        "type": "boolean",
+        "description": "Turn the plugin on or off without uninstalling it."
+      },
+      "autoLimitReadByDefault": {
+        "type": "boolean",
+        "description": "When true, auto-fill read.limit for bare read calls that omitted it."
+      },
+      "defaultReadLimit": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Default line cap applied to read when autoLimitReadByDefault is enabled."
+      },
+      "defaultWebFetchChars": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Default maxChars applied to web_fetch when the caller omitted it."
+      },
+      "artifactDir": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Directory where spilled tool-result artifacts, stats, and index files are stored. Relative paths resolve under the plugin root."
+      },
+      "maxInlineChars": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Maximum text size kept inline before the plugin spills a tool result to an artifact file."
+      },
+      "previewHeadChars": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Characters preserved from the start of an oversized result preview."
+      },
+      "previewTailChars": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Characters preserved from the end of an oversized result preview."
+      },
+      "enablePromptRecall": {
+        "type": "boolean",
+        "description": "Allow prompt-time recall of relevant artifact summaries from the same session."
+      },
+      "recallLimit": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Maximum number of recalled artifacts injected into a follow-up prompt."
+      },
+      "recallMinScore": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Minimum relevance score required before an artifact is recalled."
+      },
+      "maxStoredArtifacts": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Retention cap for artifact payload files managed by the plugin."
+      },
+      "summaryLineBudget": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Maximum number of key lines retained in each stored summary."
+      },
+      "maxRecallChars": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Maximum characters injected into prompt recall blocks."
+      }
+    }
+  }
+}

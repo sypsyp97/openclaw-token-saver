@@ -1,0 +1,47 @@
+{
+  "name": "token-saver",
+  "version": "0.1.0",
+  "description": "OpenClaw plugin that spills oversized tool results to local artifacts and recalls them safely on later turns.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Yipeng Sun",
+  "homepage": "https://github.com/sypsyp97/openclaw-token-saver#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sypsyp97/openclaw-token-saver.git"
+  },
+  "bugs": {
+    "url": "https://github.com/sypsyp97/openclaw-token-saver/issues"
+  },
+  "keywords": [
+    "openclaw",
+    "plugin",
+    "token",
+    "context",
+    "artifacts",
+    "prompt-recall"
+  ],
+  "files": [
+    "index.js",
+    "openclaw.plugin.json",
+    "marketplace.json",
+    "README.md",
+    "LICENSE",
+    "scripts/test.sh"
+  ],
+  "scripts": {
+    "test": "bash scripts/test.sh",
+    "check": "node --check index.js"
+  },
+  "openclaw": {
+    "extensions": [
+      "./index.js"
+    ],
+    "install": {
+      "minHostVersion": ">=2026.4.14"
+    }
+  },
+  "dependencies": {
+    "gpt-tokenizer": "^3.4.0"
+  }
+}
