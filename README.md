@@ -10,6 +10,16 @@ openclaw plugins install token-saver --marketplace https://github.com/sypsyp97/o
 
 This repository is also a remote OpenClaw marketplace, so the GitHub URL is enough. No dangerous-install flag is required.
 
+## Scope of the public release
+
+This public marketplace build ships the artifact spill + compact preview + prompt recall path only.
+
+- it does not bundle RTK
+- it does not enable RTK-backed command rewriting by default
+- it stays installable through OpenClaw's normal safe-install path
+
+That narrower scope is intentional. The RTK-assisted rewrite experiments existed in the internal version, but the public package keeps the safer, easier-to-audit core behavior.
+
 ## Give this repo to your OpenClaw
 
 Paste this to your OpenClaw and let it do the install for you:
@@ -151,6 +161,12 @@ The test script runs:
 ├── package.json
 └── scripts/test.sh
 ```
+
+## Credits
+
+- Core inspiration for command-output compression experiments came from [RTK](https://github.com/rtk-ai/rtk), the CLI proxy by the `rtk-ai` team.
+- Token Saver's public release focuses on OpenClaw-native artifact spill, transcript slimming, and prompt-time recall rather than bundling RTK itself.
+- If you want RTK-style shell-output compression as well, install RTK separately and combine it with this plugin on your own machine.
 
 ## License
 
