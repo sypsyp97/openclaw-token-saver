@@ -1,5 +1,7 @@
 # Token Saver for OpenClaw
 
+[English](./README.md) | [中文](./README_zh.md)
+
 OpenClaw already has strong caching and compaction, but noisy tool loops still waste context when `exec`, `read`, or `web_fetch` dump huge blobs into the transcript. Token Saver is built around two layers working together: RTK-backed exec rewriting for noisy shell reads, plus OpenClaw-native artifact spill and prompt-time recall for oversized results that still reach the transcript. The result is a public plugin that keeps RTK in the loop, preserves auditability, and lets follow-up turns recover only the parts that matter.
 
 ## Install in one line

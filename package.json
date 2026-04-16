@@ -26,6 +26,7 @@
     "openclaw.plugin.json",
     "marketplace.json",
     "README.md",
+    "README_zh.md",
     "LICENSE",
     "scripts/test.sh"
   ],
